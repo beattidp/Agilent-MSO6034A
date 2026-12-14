@@ -220,3 +220,118 @@ def decode_sd_4bit_nibbles(
         | (dat1[rising].astype(np.uint8) << 1)
         | dat0[rising].astype(np.uint8)
     )
+
+
+@dataclass(frozen=True)
+class SdDataBlock:
+    """Decoded 4-bit SD data block (512 bytes + 4-lane CRC-16 + throughput)."""
+
+    block_len: int
+    data_head_hex: str
+    data_tail_hex: str
+    crc16_ok: bool
+    lane_crc_ok: list[bool]
+    end_bit_ok: bool
+    crc_status_token: str | None
+    start_time_s: float
+    end_time_s: float
+    duration_s: float
+    sclk_freq_hz: float
+    rate_kbps: float
+    rate_kBps: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def decode_sd_4bit_blocks(
+    timestamps: np.ndarray,
+    sclk: np.ndarray,
+    dat0: np.ndarray,
+    dat1: np.ndarray,
+    dat2: np.ndarray,
+    dat3: np.ndarray,
+    block_len: int = 512,
+) -> list[SdDataBlock]:
+    """Decode 4-bit SD data blocks, verify 4-lane CRC-16, and compute throughput."""
+    rising = _rising_edges(sclk)
+    n_nibbles_needed = block_len * 2 + 17  # block_len*2 data + 16 CRC + 1 end
+    if len(rising) < n_nibbles_needed + 1:
+        return []
+
+    nibbles = (
+        (dat3[rising].astype(np.uint8) << 3)
+        | (dat2[rising].astype(np.uint8) << 2)
+        | (dat1[rising].astype(np.uint8) << 1)
+        | dat0[rising].astype(np.uint8)
+    )
+
+    blocks: list[SdDataBlock] = []
+    idx = 0
+    total = len(nibbles)
+    while idx + n_nibbles_needed < total:
+        # Start bit nibble 0x0 preceded by idle 0xF (or start of stream)
+        if nibbles[idx] != 0 or (idx > 0 and nibbles[idx - 1] != 0x0F):
+            idx += 1
+            continue
+
+        data_start = idx + 1
+        data_end = data_start + block_len * 2
+        crc_end = data_end + 16
+        end_idx = crc_end
+
+        data_nibs = nibbles[data_start:data_end]
+        crc_nibs = nibbles[data_end:crc_end]
+        end_bit_ok = bool(nibbles[end_idx] == 0x0F)
+
+        raw = bytes(
+            ((int(data_nibs[2 * i]) << 4) | int(data_nibs[2 * i + 1]))
+            for i in range(block_len)
+        )
+
+        lane_ok: list[bool] = []
+        for lane in range(4):
+            lane_bits = [((int(n) >> lane) & 1) for n in data_nibs]
+            calc_crc = crc16_ccitt(lane_bits)
+            rx_crc = 0
+            for c_nib in crc_nibs:
+                rx_crc = (rx_crc << 1) | ((int(c_nib) >> lane) & 1)
+            lane_ok.append(calc_crc == rx_crc)
+
+        # Optional CMD24 write CRC status token on DAT0 within 1..4 clocks after end bit
+        crc_status: str | None = None
+        for offset in range(1, 5):
+            if end_idx + offset + 3 < total and (int(nibbles[end_idx + offset]) & 1) == 0:
+                tok_bits = [str((int(nibbles[end_idx + offset + k]) >> 0) & 1) for k in range(1, 4)]
+                crc_status = "".join(tok_bits)
+                break
+
+        t_start = float(timestamps[rising[data_start]])
+        t_end = float(timestamps[rising[end_idx]])
+        duration_s = max(t_end - t_start, 1e-12)
+        periods = np.diff(timestamps[rising[data_start : end_idx + 1]])
+        valid_p = periods[periods > 0]
+        sclk_freq = float(1.0 / np.median(valid_p)) if len(valid_p) else 0.0
+        rate_kbps = (block_len * 8.0) / duration_s / 1000.0
+        rate_kBps = block_len / duration_s / 1024.0
+
+        blocks.append(
+            SdDataBlock(
+                block_len=block_len,
+                data_head_hex=raw[:16].hex(" "),
+                data_tail_hex=raw[-16:].hex(" "),
+                crc16_ok=all(lane_ok),
+                lane_crc_ok=lane_ok,
+                end_bit_ok=end_bit_ok,
+                crc_status_token=crc_status,
+                start_time_s=t_start,
+                end_time_s=t_end,
+                duration_s=duration_s,
+                sclk_freq_hz=sclk_freq,
+                rate_kbps=rate_kbps,
+                rate_kBps=rate_kBps,
+            )
+        )
+        idx = end_idx + 1
+
+    return blocks

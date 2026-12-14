@@ -7,7 +7,12 @@ import json
 from pathlib import Path
 import sys
 
-from .decoders.sd_bus import analyze_sclk, decode_sd_4bit_nibbles, decode_sd_commands
+from .decoders.sd_bus import (
+    analyze_sclk,
+    decode_sd_4bit_blocks,
+    decode_sd_4bit_nibbles,
+    decode_sd_commands,
+)
 from .instrument import MSO6034A, PodWaveform
 from .profiles import ScopeProfile, load_profile
 from .transport import TcpSocketTransport
@@ -120,6 +125,15 @@ def _cmd_decode_sd(args: argparse.Namespace, profile: ScopeProfile | None) -> in
         )
         out["dat4_nibble_count"] = int(len(nibbles))
         out["dat4_nibbles_hex"] = "".join(f"{int(n):X}" for n in nibbles[:128])
+        blocks = decode_sd_4bit_blocks(
+            wf.timestamps,
+            sclk,
+            wf.channel(signals["DAT0"]),
+            wf.channel(signals["DAT1"]),
+            wf.channel(signals["DAT2"]),
+            wf.channel(signals["DAT3"]),
+        )
+        out["data_blocks"] = [b.to_dict() for b in blocks]
     print(json.dumps(out, indent=2))
     return 0
 

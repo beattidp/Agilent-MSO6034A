@@ -4,7 +4,9 @@ import numpy as np
 
 from mso6034a.decoders.sd_bus import (
     analyze_sclk,
+    crc16_ccitt,
     crc7,
+    decode_sd_4bit_blocks,
     decode_sd_4bit_nibbles,
     decode_sd_commands,
 )
@@ -114,3 +116,47 @@ def test_decode_cmd2_r2_and_cmd3() -> None:
     assert frames[1].end_bit_ok is True
     assert frames[2].cmd_index == 3
     assert frames[2].crc_ok is True
+
+
+def test_decode_4bit_512byte_block_and_crc16() -> None:
+    payload = bytes((i & 0xFF) for i in range(512))
+    data_nibs: list[int] = []
+    for b in payload:
+        data_nibs.append((b >> 4) & 0x0F)
+        data_nibs.append(b & 0x0F)
+
+    lane_crcs = [
+        crc16_ccitt([((n >> lane) & 1) for n in data_nibs]) for lane in range(4)
+    ]
+    crc_nibs: list[int] = []
+    for bit_pos in range(15, -1, -1):
+        nib = 0
+        for lane in range(4):
+            nib |= ((lane_crcs[lane] >> bit_pos) & 1) << lane
+        crc_nibs.append(nib)
+
+    stream_nibs = [0xF, 0xF, 0x0] + data_nibs + crc_nibs + [0xF, 0xF]
+    sclk_list: list[int] = []
+    dat_lists: list[list[int]] = [[], [], [], []]
+    for nib in stream_nibs:
+        sclk_list.extend([0, 1])
+        for lane in range(4):
+            bit = (nib >> lane) & 1
+            dat_lists[lane].extend([bit, bit])
+
+    sample_hz = 2_000_000.0  # 1 MHz SCLK
+    t = np.arange(len(sclk_list), dtype=np.float64) / sample_hz
+    blocks = decode_sd_4bit_blocks(
+        t,
+        np.array(sclk_list, dtype=bool),
+        np.array(dat_lists[0], dtype=bool),
+        np.array(dat_lists[1], dtype=bool),
+        np.array(dat_lists[2], dtype=bool),
+        np.array(dat_lists[3], dtype=bool),
+    )
+    assert len(blocks) == 1
+    blk = blocks[0]
+    assert blk.block_len == 512
+    assert blk.crc16_ok is True
+    assert blk.end_bit_ok is True
+    assert blk.rate_kbps > 3500.0

@@ -11,8 +11,10 @@ Build a modular Python SCPI automation library, CLI/Skill (and optional MCP serv
 
 - **Pilot 2 PASS:** Added 136-bit `R2` decoder support and `--timebase-pos`, and verified full `../ez80f91-sdio-mmc` SDHC initialization (`CMD55`/`ACMD41`/`CMD2`+`R2`/`CMD3`+`R6`/`CMD7`+`R1b`) live on `192.168.0.172`.
 
+- **Pilot 3 PASS:** Added 4-bit 512-byte block + 4-lane CRC-16 + throughput decoder (`decode_sd_4bit_blocks`), verified live `CMD17` read (`4,115.85 kbps` / `502.42 KB/s`, `crc16_ok: true`), **11/11** `pytest` passing.
+
 ## Exact Next Step
-Proceed to **Pilot 3** (`CMD17`/`CMD24` 4-bit sector transfers + 4-lane CRC-16 verification) when `../ez80f91-sdio-mmc` starts Phase 5.
+All three pilot milestones (`Pilot 1–3`) against `../ez80f91-sdio-mmc` are complete. Next: package an Antigravity workspace skill or optional `mso6034a-mcp` server if desired.
 
 ## Active Files
 - `src/mso6034a/cli.py`
