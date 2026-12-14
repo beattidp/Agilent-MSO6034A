@@ -45,7 +45,8 @@ def _cmd_capture_pod(args: argparse.Namespace, profile: ScopeProfile | None) -> 
     scope = _connect(args, profile)
     try:
         if args.timebase_scale is not None:
-            scope.configure_timebase(scale=args.timebase_scale)
+            pos = args.timebase_pos if args.timebase_pos is not None else 0.0
+            scope.configure_timebase(scale=args.timebase_scale, position=pos)
         if args.arm:
             if args.trigger_src:
                 scope.configure_edge_trigger(source=args.trigger_src, slope=args.slope)
@@ -81,7 +82,8 @@ def _cmd_decode_sd(args: argparse.Namespace, profile: ScopeProfile | None) -> in
         scope = _connect(args, profile)
         try:
             if args.timebase_scale is not None:
-                scope.configure_timebase(scale=args.timebase_scale)
+                pos = args.timebase_pos if args.timebase_pos is not None else 0.0
+                scope.configure_timebase(scale=args.timebase_scale, position=pos)
             if args.arm:
                 if args.trigger_src:
                     scope.configure_edge_trigger(source=args.trigger_src, slope=args.slope)
@@ -142,6 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cap.add_argument("--mode", default="RAW", choices=["RAW", "NORM", "MAX"], help="Points mode")
     p_cap.add_argument("--points", default="MAX", help="Points count or MAX")
     p_cap.add_argument("--timebase-scale", type=float, default=None, help="Timebase scale (s/div)")
+    p_cap.add_argument("--timebase-pos", type=float, default=None, help="Timebase position (s)")
     p_cap.add_argument("--arm", action="store_true", help="Arm :SINGle and wait for trigger")
     p_cap.add_argument("--trigger-src", help="Edge trigger source (e.g. DIG4)")
     p_cap.add_argument("--slope", default="POS", choices=["POS", "NEG", "EITH"], help="Edge slope")
@@ -154,6 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sd.add_argument("--live", action="store_true", help="Fetch current POD memory from scope")
     p_sd.add_argument("--mode", default="RAW", choices=["RAW", "NORM", "MAX"], help="Points mode")
     p_sd.add_argument("--timebase-scale", type=float, default=None, help="Timebase scale (s/div)")
+    p_sd.add_argument("--timebase-pos", type=float, default=None, help="Timebase position (s)")
     p_sd.add_argument("--arm", action="store_true", help="Arm :SINGle and wait for trigger")
     p_sd.add_argument("--trigger-src", help="Edge trigger source (e.g. DIG4)")
     p_sd.add_argument("--slope", default="POS", choices=["POS", "NEG", "EITH"], help="Edge slope")

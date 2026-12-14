@@ -94,3 +94,23 @@ def test_decode_4bit_nibbles() -> None:
     t = np.arange(len(sclk), dtype=np.float64) * 1e-6
     nibbles = decode_sd_4bit_nibbles(t, sclk, dat0, dat1, dat2, dat3)
     assert np.array_equal(nibbles, np.array([0x5, 0xA], dtype=np.uint8))
+
+
+def test_decode_cmd2_r2_and_cmd3() -> None:
+    cmd2_body = bytes.fromhex("42 00 00 00 00")
+    cmd2 = cmd2_body + bytes([(crc7(cmd2_body) << 1) | 0x01])
+    cid_payload = bytes(range(1, 16))
+    r2 = bytes([0x3F]) + cid_payload + bytes([(crc7(cid_payload) << 1) | 0x01])
+    cmd3_body = bytes.fromhex("43 00 00 00 00")
+    cmd3 = cmd3_body + bytes([(crc7(cmd3_body) << 1) | 0x01])
+
+    t, sclk, cmd = _synth_sd_stream([cmd2, r2, cmd3], sclk_hz=200_000.0)
+    frames = decode_sd_commands(t, sclk, cmd)
+    assert len(frames) == 3
+    assert frames[0].cmd_index == 2
+    assert frames[1].direction == "card_resp"
+    assert len(frames[1].raw_bytes) == 17
+    assert frames[1].crc_ok is True
+    assert frames[1].end_bit_ok is True
+    assert frames[2].cmd_index == 3
+    assert frames[2].crc_ok is True

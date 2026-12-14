@@ -122,6 +122,7 @@ def decode_sd_commands(
     frames: list[SdFrame] = []
     idx = 0
     n_edges = len(sampled_cmd)
+    last_host_cmd: int | None = None
 
     while idx + 48 <= n_edges:
         # Look for start bit (0)
@@ -129,12 +130,17 @@ def decode_sd_commands(
             idx += 1
             continue
 
-        bits = sampled_cmd[idx : idx + 48]
-        tx_bit = int(bits[1])
+        tx_bit = int(sampled_cmd[idx + 1])
         direction = "host_cmd" if tx_bit == 1 else "card_resp"
+        is_r2 = (direction == "card_resp") and (last_host_cmd in (2, 9, 10))
+        bit_len = 136 if is_r2 else 48
+        if idx + bit_len > n_edges:
+            break
 
-        raw = bytearray(6)
-        for b_i in range(6):
+        bits = sampled_cmd[idx : idx + bit_len]
+        nbytes = bit_len // 8
+        raw = bytearray(nbytes)
+        for b_i in range(nbytes):
             val = 0
             for bit_pos in range(8):
                 val = (val << 1) | int(bits[b_i * 8 + bit_pos])
@@ -143,11 +149,11 @@ def decode_sd_commands(
 
         cmd_index = raw_bytes[0] & 0x3F
         argument = int.from_bytes(raw_bytes[1:5], "big")
-        crc7_rx = (raw_bytes[5] >> 1) & 0x7F
-        crc7_calc = crc7(raw_bytes[:5])
-        end_bit_ok = bool(raw_bytes[5] & 0x01)
+        crc7_rx = (raw_bytes[-1] >> 1) & 0x7F
+        crc7_calc = crc7(raw_bytes[1:-1] if is_r2 else raw_bytes[:-1])
+        end_bit_ok = bool(raw_bytes[-1] & 0x01)
 
-        frame_rising = rising[idx : idx + 48]
+        frame_rising = rising[idx : idx + bit_len]
         t_start = float(timestamps[frame_rising[0]])
         t_end = float(timestamps[frame_rising[-1]])
         periods = np.diff(timestamps[frame_rising])
@@ -187,7 +193,11 @@ def decode_sd_commands(
                 min_hold_s=min_hold,
             )
         )
-        idx += 48
+        if direction == "host_cmd":
+            last_host_cmd = cmd_index
+        else:
+            last_host_cmd = None
+        idx += bit_len
 
     return frames
 
