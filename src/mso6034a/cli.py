@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from .decoders.sd_bus import analyze_sclk, decode_sd_commands
+from .decoders.sd_bus import analyze_sclk, decode_sd_4bit_nibbles, decode_sd_commands
 from .instrument import MSO6034A, PodWaveform
 from .profiles import ScopeProfile, load_profile
 from .transport import TcpSocketTransport
@@ -44,6 +44,8 @@ def _cmd_capture_pod(args: argparse.Namespace, profile: ScopeProfile | None) -> 
     pod = args.pod if args.pod is not None else (profile.pod if profile else 1)
     scope = _connect(args, profile)
     try:
+        if args.timebase_scale is not None:
+            scope.configure_timebase(scale=args.timebase_scale)
         if args.arm:
             if args.trigger_src:
                 scope.configure_edge_trigger(source=args.trigger_src, slope=args.slope)
@@ -78,6 +80,13 @@ def _cmd_decode_sd(args: argparse.Namespace, profile: ScopeProfile | None) -> in
     elif args.live:
         scope = _connect(args, profile)
         try:
+            if args.timebase_scale is not None:
+                scope.configure_timebase(scale=args.timebase_scale)
+            if args.arm:
+                if args.trigger_src:
+                    scope.configure_edge_trigger(source=args.trigger_src, slope=args.slope)
+                scope.single()
+                scope.wait_stopped(timeout=args.wait_timeout)
             wf = scope.fetch_pod_waveform(pod=pod, mode=args.mode, points="MAX")
             if args.save_npz:
                 wf.save_npz(args.save_npz)
@@ -98,6 +107,17 @@ def _cmd_decode_sd(args: argparse.Namespace, profile: ScopeProfile | None) -> in
         "sclk": sclk_stats,
         "frames": [f.to_dict() for f in frames],
     }
+    if all(k in signals for k in ("DAT0", "DAT1", "DAT2", "DAT3")):
+        nibbles = decode_sd_4bit_nibbles(
+            wf.timestamps,
+            sclk,
+            wf.channel(signals["DAT0"]),
+            wf.channel(signals["DAT1"]),
+            wf.channel(signals["DAT2"]),
+            wf.channel(signals["DAT3"]),
+        )
+        out["dat4_nibble_count"] = int(len(nibbles))
+        out["dat4_nibbles_hex"] = "".join(f"{int(n):X}" for n in nibbles[:128])
     print(json.dumps(out, indent=2))
     return 0
 
@@ -121,6 +141,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cap.add_argument("--pod", type=int, default=None, help="Pod number (1 or 2)")
     p_cap.add_argument("--mode", default="RAW", choices=["RAW", "NORM", "MAX"], help="Points mode")
     p_cap.add_argument("--points", default="MAX", help="Points count or MAX")
+    p_cap.add_argument("--timebase-scale", type=float, default=None, help="Timebase scale (s/div)")
     p_cap.add_argument("--arm", action="store_true", help="Arm :SINGle and wait for trigger")
     p_cap.add_argument("--trigger-src", help="Edge trigger source (e.g. DIG4)")
     p_cap.add_argument("--slope", default="POS", choices=["POS", "NEG", "EITH"], help="Edge slope")
@@ -132,6 +153,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_sd.add_argument("--input", type=Path, help="Offline .npz capture")
     p_sd.add_argument("--live", action="store_true", help="Fetch current POD memory from scope")
     p_sd.add_argument("--mode", default="RAW", choices=["RAW", "NORM", "MAX"], help="Points mode")
+    p_sd.add_argument("--timebase-scale", type=float, default=None, help="Timebase scale (s/div)")
+    p_sd.add_argument("--arm", action="store_true", help="Arm :SINGle and wait for trigger")
+    p_sd.add_argument("--trigger-src", help="Edge trigger source (e.g. DIG4)")
+    p_sd.add_argument("--slope", default="POS", choices=["POS", "NEG", "EITH"], help="Edge slope")
+    p_sd.add_argument("--wait-timeout", type=float, default=5.0, help="Trigger wait timeout (s)")
     p_sd.add_argument("--save-npz", type=Path, help="Save fetched waveform to .npz")
     p_sd.add_argument("--screenshot", type=Path, help="Also save PNG screenshot")
 

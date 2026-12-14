@@ -4,21 +4,20 @@
 Build a modular Python SCPI automation library, CLI/Skill (and optional MCP server) for the Agilent MSO6034A mixed-signal oscilloscope to enable hardware-in-the-loop firmware debugging, piloted against `../ez80f91-sdio-mmc`.
 
 ## Completed Recently
-- **Phase 0–2 Complete:**
-  - Verified live LAN SCPI connectivity to `192.168.0.172:5025` (`DSO6034A`, fw `06.00.0004`, `MSO` + `mem8M`).
-  - Implemented `src/mso6034a/` (`transport.py`, `instrument.py`, `profiles.py`, `cli.py`, `decoders/sd_bus.py`) and `profiles/ez80f91_sdio.json`.
-  - Added `tests/test_transport.py` and `tests/test_sd_decoder.py` (9/9 passing).
-  - Verified non-destructive live `status`, `screenshot`, and `decode-sd --live --mode NORM`.
+- **Phase 0–2 Complete:** Core SCPI TCP driver, `POD1`/analog capture, PNG screenshots, SD bus decoder, `ez80f91_sdio` profile, and 9/9 `pytest` unit tests.
+- **Pilot 1 (Card-Free) Live Capture:**
+  - Verified `DAT3..DAT0` (`D3..D0`) decodes `557EAAE7333300FF` (`test_buffer`) 100% accurately at 2 GSa/s (`200,000` points).
+  - Measured `SCLK` (`D5`) at **1.22 MHz** median (unthrottled 50 MHz eZ80 bit-bang).
+  - Identified that `CMD` (`D4` / `PB0`) is currently stuck LOW (`00 00 00 00 00 00`) on the bench.
 
 ## Exact Next Step
-Begin **Phase 3 (Pilot 1 in `../ez80f91-sdio-mmc`)**: arm `:SINGle` on `DIG5` (`SCLK`) or `DIG4` (`CMD`), run `pio run -t upload` in `../ez80f91-sdio-mmc`, and capture/decode `CMD0` (`40 00 00 00 00 95`).
+1. Check `PB0` ↔ `D4` probe/jumper/pull-up on `ez80f91_zdots`, then re-run `decode-sd --live --arm --timebase-scale 10e-6 --trigger-src DIG0 --slope NEG --mode RAW` to confirm `CMD0` (`40 00 00 00 00 95`, `crc_ok: true`).
+2. Before inserting the SD card for Phase 4 in `../ez80f91-sdio-mmc`, add a ≤ 400 kHz `SCLK` delay loop for card initialization (`CMD0`..`ACMD6`).
 
 ## Active Files
-- `src/mso6034a/transport.py`
+- `src/mso6034a/cli.py`
 - `src/mso6034a/instrument.py`
 - `src/mso6034a/decoders/sd_bus.py`
-- `src/mso6034a/cli.py`
 - `profiles/ez80f91_sdio.json`
-- `tests/test_transport.py`
-- `tests/test_sd_decoder.py`
+- `doc/worklogs/2026-12-13_pilot1_cmd0_verification.md`
 - `STATE.md`
