@@ -9,8 +9,10 @@ Build a modular Python SCPI automation library, CLI/Skill (and optional MCP serv
   - Identified and verified fix for `SD_SEND_CMD_BIT` Carry-flag bug.
   - Confirmed `CMD0` (`40 00 00 00 00 95`, `crc_ok: true`, `end_bit_ok: true`) on `D4`/`D5` and `557EAAE7333300FF` on `D3..D0` at `2 GSa/s`.
 
+- **Pilot 2 (In Progress):** Captured and decoded live SD card `R7` response (`08 00 00 01 aa 13`, `crc_ok: true`, `181.16 kHz`) to `CMD8` (`48 00 00 01 aa 87`) from `../ez80f91-sdio-mmc`.
+
 ## Exact Next Step
-Proceed to **Pilot 2 (Phase 4 in `../ez80f91-sdio-mmc`)**: once `../ez80f91-sdio-mmc` adds the ≤ 400 kHz init clock and SD init sequence (`CMD0` → `CMD8` → `ACMD41` → `CMD2` → `CMD3` → `CMD7` → `ACMD6`) and the SD card is inserted, capture and decode the live card responses (`R7`, `R3`, `R6`).
+Proceed with **Pilot 2** as `../ez80f91-sdio-mmc` completes `ACMD41` → `CMD2` → `CMD3` → `CMD7` → `ACMD6` (4-bit mode), then **Pilot 3** (`CMD17`/`CMD24` 4-bit sector transfers).
 
 ## Active Files
 - `src/mso6034a/cli.py`
