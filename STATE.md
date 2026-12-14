@@ -4,18 +4,21 @@
 Build a modular Python SCPI automation library, CLI/Skill (and optional MCP server) for the Agilent MSO6034A mixed-signal oscilloscope to enable hardware-in-the-loop firmware debugging, piloted against `../ez80f91-sdio-mmc`.
 
 ## Completed Recently
-- Authored automation proposal: `doc/plans/2026-12-13_mso6034a_automation_proposal.md`.
-- Logged initial worklog: `doc/worklogs/2026-12-13_initial_proposal.md`.
-
-## Open Decisions / Bench Details Needed
-1. Primary transport: LAN (IP/hostname, port `5025`) vs USB (USBTMC).
-2. Current MSO6034A probe-to-pin mapping for `../ez80f91-sdio-mmc` (`D0–D15` and `CHAN1–4`).
-3. Integration preference: Stage 1 (CLI + Workspace Skill) first vs Stage 2 (MCP Server) directly.
+- **Phase 0–2 Complete:**
+  - Verified live LAN SCPI connectivity to `192.168.0.172:5025` (`DSO6034A`, fw `06.00.0004`, `MSO` + `mem8M`).
+  - Implemented `src/mso6034a/` (`transport.py`, `instrument.py`, `profiles.py`, `cli.py`, `decoders/sd_bus.py`) and `profiles/ez80f91_sdio.json`.
+  - Added `tests/test_transport.py` and `tests/test_sd_decoder.py` (9/9 passing).
+  - Verified non-destructive live `status`, `screenshot`, and `decode-sd --live --mode NORM`.
 
 ## Exact Next Step
-Review the proposal and confirm the three bench/design details above, then begin **Phase 0 (Bench Bring-Up)** to verify `*IDN?` connectivity.
+Begin **Phase 3 (Pilot 1 in `../ez80f91-sdio-mmc`)**: arm `:SINGle` on `DIG5` (`SCLK`) or `DIG4` (`CMD`), run `pio run -t upload` in `../ez80f91-sdio-mmc`, and capture/decode `CMD0` (`40 00 00 00 00 95`).
 
 ## Active Files
-- `doc/plans/2026-12-13_mso6034a_automation_proposal.md`
-- `doc/worklogs/2026-12-13_initial_proposal.md`
+- `src/mso6034a/transport.py`
+- `src/mso6034a/instrument.py`
+- `src/mso6034a/decoders/sd_bus.py`
+- `src/mso6034a/cli.py`
+- `profiles/ez80f91_sdio.json`
+- `tests/test_transport.py`
+- `tests/test_sd_decoder.py`
 - `STATE.md`

@@ -1,0 +1,15 @@
+{
+  "name": "ez80f91_sdio",
+  "host": "192.168.0.172",
+  "port": 5025,
+  "pod": 1,
+  "threshold_v": 1.65,
+  "signals": {
+    "DAT0": 0,
+    "DAT1": 1,
+    "DAT2": 2,
+    "DAT3": 3,
+    "CMD": 4,
+    "SCLK": 5
+  }
+}
